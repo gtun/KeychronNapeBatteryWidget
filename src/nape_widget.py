@@ -43,19 +43,29 @@ class Autostart:
     """Start with the user session: HKCU Run key on Windows, XDG autostart elsewhere."""
 
     RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    # Task Manager and Settings record here that an entry is switched off; the Run value stays.
+    APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
     DESKTOP_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart" / f"{APP_NAME}.desktop"
 
     @classmethod
     def enabled(cls) -> bool:
+        """True only if this copy of the app will really start at login."""
         if sys.platform == "win32":
             import winreg
 
             try:
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cls.RUN_KEY) as key:
-                    winreg.QueryValueEx(key, APP_NAME)
-                return True
+                    command = winreg.QueryValueEx(key, APP_NAME)[0]
             except OSError:
                 return False
+            if str(command).casefold() != launch_command().casefold():
+                return False  # another copy, or one that was moved or deleted
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cls.APPROVED_KEY) as key:
+                    state = winreg.QueryValueEx(key, APP_NAME)[0]
+            except OSError:
+                return True  # never switched off
+            return not (state and state[0] & 1)  # odd first byte: disabled
         return cls.DESKTOP_FILE.exists()
 
     @classmethod
@@ -66,6 +76,12 @@ class Autostart:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cls.RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
                 if enable:
                     winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, launch_command())
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, cls.APPROVED_KEY, 0,
+                                            winreg.KEY_SET_VALUE) as approved:
+                            winreg.DeleteValue(approved, APP_NAME)
+                    except FileNotFoundError:
+                        pass
                 else:
                     try:
                         winreg.DeleteValue(key, APP_NAME)
@@ -307,6 +323,7 @@ class NapeTrayIcon(QSystemTrayIcon):
         self.autostart_action.setCheckable(True)
         self.autostart_action.setChecked(Autostart.enabled())
         self.autostart_action.toggled.connect(self.toggle_autostart)
+        self.menu.aboutToShow.connect(self.refresh_autostart)
         self.menu.addAction(self.autostart_action)
         self.vanguard_action = QAction("Show on Corsair Vanguard screen")
         self.vanguard_action.setCheckable(True)
@@ -412,6 +429,9 @@ class NapeTrayIcon(QSystemTrayIcon):
         except OSError as exc:
             self.showMessage("Keychron Nape Pro", f"Could not change autostart: {exc}",
                              QSystemTrayIcon.MessageIcon.Warning)
+        self.refresh_autostart()
+
+    def refresh_autostart(self):
         self.autostart_action.blockSignals(True)
         self.autostart_action.setChecked(Autostart.enabled())
         self.autostart_action.blockSignals(False)
