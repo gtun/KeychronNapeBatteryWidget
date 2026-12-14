@@ -317,7 +317,7 @@ class NapeTrayIcon(QSystemTrayIcon):
         self.menu.addAction(self.status_action)
         self.menu.addSeparator()
         self.refresh_action = QAction("Refresh now")
-        self.refresh_action.triggered.connect(self.update_status)
+        self.refresh_action.triggered.connect(lambda: self.refresh_now())
         self.menu.addAction(self.refresh_action)
         self.autostart_action = QAction("Start automatically at login")
         self.autostart_action.setCheckable(True)
@@ -454,6 +454,18 @@ class NapeTrayIcon(QSystemTrayIcon):
         self.bridge.publish(self.reading, self.last_ok)
         self.render()
         self.draw_screen_if_needed()
+
+    def refresh_now(self):
+        """Read the battery and redraw the keyboard screen even if the level barely changed."""
+        # Forgetting the last drawn level forces the redraw. If the Nape is asleep or the
+        # keyboard is unreachable, it stays forgotten, so the next good reading draws it.
+        self.settings.remove("screen/last")
+        self.update_status()
+        if (self.screen_action.isChecked() and self.reading.status is Status.OK
+                and not self.settings.contains("screen/last")):
+            self.showMessage("Keychron Nape Pro", "Could not draw on the keyboard screen. "
+                             "Trying again at the next battery reading.",
+                             QSystemTrayIcon.MessageIcon.Warning)
 
     def notify_if_low(self, reading):
         if reading.charging or reading.percent > LOW_BATTERY:

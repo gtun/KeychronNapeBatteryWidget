@@ -141,7 +141,7 @@ The tray app can also draw on the screen directly, so neither iCUE nor Web Hub h
 2. In the tray menu, turn on **Draw on Corsair Vanguard screen (no iCUE)**. The app takes the newest screen image and draws over it. The other images stay as they are.
 3. Switch to that image with **FN + ←/→**.
 
-To limit flash writes, the app redraws only when the level moves by 5% or more, crosses 30% or 15%, reaches 100%, or charging starts or stops. While the Nape sleeps, the screen keeps the last picture. The keyboard must be connected by USB cable. Don't run iCUE at the same time, because both would talk to the keyboard.
+To limit flash writes, the app redraws only when the level moves by 5% or more, crosses 30% or 15%, reaches 100%, or charging starts or stops. **Refresh now** in the tray menu redraws it regardless (left-clicking the icon doesn't). While the Nape sleeps, the screen keeps the last picture. The keyboard must be connected by USB cable. Don't run iCUE at the same time, because both would talk to the keyboard.
 
 `python src/vanguard_screen.py list` shows the screen's images without changing anything.
 
