@@ -10,17 +10,18 @@ from PyQt6.QtCore import QDir, QLockFile, QRectF, QSettings, Qt, QTimer
 from PyQt6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from nape_battery import Connection, Status, read_battery
+from nape_battery import BatteryReading, Connection, Status, read_battery
 from nape_bridge import BatteryBridge
 
 LOW_BATTERY = 15
 CRITICAL_BATTERY = 5
+RETRY_S = 30  # seconds between reads while there is no link to the Nape
 
 APP_NAME = "KeychronNapeBatteryWidget"
 
 STATUS_TEXT = {
     Status.NOT_FOUND: "Nape Pro not detected (no cable or Link-KM receiver)",
-    Status.ASLEEP: "Nape Pro asleep or out of range",
+    Status.ASLEEP: "Nape Pro not connected (asleep, switched off, out of range or battery empty)",
     Status.NO_PERMISSION: "No permission to open the device - install the udev rule",
     Status.ERROR: "Could not read battery",
 }
@@ -298,6 +299,24 @@ def taskbar_is_dark(app: QApplication, theme: str) -> bool:
     return app.styleHints().colorScheme() != Qt.ColorScheme.Light
 
 
+def load_last_reading(settings) -> tuple[BatteryReading, float] | None:
+    """The last successful reading saved by an earlier run, or None."""
+    try:
+        percent, when = str(settings.value("last_reading")).split(",")
+        percent, when = int(percent), float(when)
+        time.localtime(when)  # rejects times that could not be displayed
+    except (ValueError, OverflowError, OSError):
+        return None
+    return (BatteryReading(Status.OK, percent=percent), when) if 0 <= percent <= 100 else None
+
+
+def format_when(when: float) -> str:
+    """Time of day, with the date unless it is today."""
+    then = time.localtime(when)
+    today = then[:3] == time.localtime()[:3]
+    return time.strftime("%H:%M" if today else "%Y-%m-%d %H:%M", then)
+
+
 class NapeTrayIcon(QSystemTrayIcon):
     def __init__(self, app: QApplication, interval_s: int, show_text: bool, theme: str = "auto",
                  vanguard: bool = False):
@@ -305,10 +324,10 @@ class NapeTrayIcon(QSystemTrayIcon):
         self.app = app
         self.show_text = show_text
         self.theme = theme
-        self.last_ok = None       # (BatteryReading, time) of the last successful read
         self.reading = None
         self.warned_low = False
         self.settings = QSettings("Keychron", APP_NAME)
+        self.last_ok = load_last_reading(self.settings)  # (BatteryReading, time) of the last successful read
         self.bridge = BatteryBridge()
 
         self.menu = QMenu()
@@ -344,7 +363,8 @@ class NapeTrayIcon(QSystemTrayIcon):
         app.styleHints().colorSchemeChanged.connect(lambda _scheme: self.render())
 
         self.timer = QTimer()
-        self.timer.setInterval(interval_s * 1000)
+        self.interval_ms = interval_s * 1000
+        self.timer.setInterval(self.interval_ms)
         self.timer.timeout.connect(self.update_status)
         self.timer.start()
         app.aboutToQuit.connect(self.bridge.stop)
@@ -450,10 +470,19 @@ class NapeTrayIcon(QSystemTrayIcon):
         self.reading = read_battery()
         if self.reading.status is Status.OK:
             self.last_ok = (self.reading, time.time())
+            self.settings.setValue("last_reading", f"{self.reading.percent},{self.last_ok[1]:.0f}")
             self.notify_if_low(self.reading)
+        self.schedule_next_read()
         self.bridge.publish(self.reading, self.last_ok)
         self.render()
         self.draw_screen_if_needed()
+
+    def schedule_next_read(self):
+        """Read more often while there is no link, so a returning Nape shows up quickly."""
+        no_link = self.reading.status in (Status.ASLEEP, Status.NOT_FOUND)
+        interval = min(self.interval_ms, RETRY_S * 1000) if no_link else self.interval_ms
+        if interval != self.timer.interval():  # setInterval restarts the countdown
+            self.timer.setInterval(interval)
 
     def refresh_now(self):
         """Read the battery and redraw the keyboard screen even if the level barely changed."""
@@ -493,7 +522,7 @@ class NapeTrayIcon(QSystemTrayIcon):
             if self.last_ok:
                 # Keep showing the last known level while the Nape sleeps, but faded.
                 last, when = self.last_ok
-                text += f"\nLast reading: {last.percent}% at {time.strftime('%H:%M', time.localtime(when))}"
+                text += f"\nLast reading: {last.percent}% at {format_when(when)}"
                 color = self.foreground()
                 color.setAlpha(140)
                 self.setIcon(draw_icon(last.percent, False, color, self.dark(), self.show_text))

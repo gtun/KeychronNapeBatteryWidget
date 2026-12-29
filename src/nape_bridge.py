@@ -30,7 +30,7 @@ LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 MESSAGES = {
     Status.OK: "",
     Status.NOT_FOUND: "Nape Pro not detected",
-    Status.ASLEEP: "Asleep or out of range",
+    Status.ASLEEP: "Asleep, off or empty",
     Status.NO_PERMISSION: "No permission to open the device",
     Status.ERROR: "Could not read battery",
 }

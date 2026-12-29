@@ -12,8 +12,8 @@ It is based on [MrAdrianPl/keychron_battery_widget](https://github.com/MrAdrianP
   If both are connected, the cable is used.
 - The tray icon shows the percentage as large digits above a level bar, drawn natively at each tray size so it stays readable at 16 px. The bar turns amber at 30%, the digits and bar turn red at 15%, and both are green while charging. Use `--no-text` for a battery outline and `--theme dark|light` if your panel colour is detected wrongly.
 - Sends a desktop notification once when the battery drops to 15% or below.
-- Re-reads every 5 minutes. Left-click the icon or choose **Refresh now** to read it immediately.
-- While the Nape is asleep, the icon fades and the tooltip shows the last reading and when it was taken.
+- Re-reads every 5 minutes, or every 30 seconds while the Nape is not connected. Left-click the icon or choose **Refresh now** to read it immediately.
+- While the Nape is not connected (asleep, switched off, out of range or battery empty), the icon fades and the tooltip shows the last reading and when it was taken. The last reading is remembered when the app restarts.
 - Follows the desktop light/dark theme.
 - Bluetooth is not supported. Over Bluetooth, the OS usually shows the battery itself through the standard BLE Battery Service.
 
